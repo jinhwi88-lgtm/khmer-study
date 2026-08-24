@@ -51,10 +51,25 @@ nav{
 }
 nav button{
   flex:1; background:none; border:none; color:var(--dim); font-family:inherit;
-  padding:10px 0 12px; font-size:12px; cursor:pointer;
+  padding:10px 0 12px; font-size:11px; cursor:pointer;
 }
-nav button .ic{display:block;font-size:20px;margin-bottom:2px}
+nav button .ic{display:block;font-size:19px;margin-bottom:2px}
 nav button.on{color:var(--accent)}
+/* search */
+.search-bar{
+  display:flex; gap:8px; align-items:center; background:var(--panel);
+  border:2px solid rgba(255,255,255,.18); border-radius:12px; padding:0 12px;
+  margin-bottom:14px;
+}
+.search-bar input{
+  flex:1; background:none; border:none; outline:none; color:var(--chalk);
+  font-family:inherit; font-size:17px; padding:13px 0;
+}
+.search-bar input::placeholder{color:#8fb39c}
+.search-bar .clr{background:none;border:none;color:var(--dim);font-size:20px;cursor:pointer;padding:4px}
+.hit{background:rgba(255,225,120,.28); color:var(--accent); border-radius:3px; padding:0 2px}
+.src-tag{font-size:11px;color:var(--accent);margin-bottom:4px;letter-spacing:.5px}
+.res-count{font-size:12px;color:var(--dim);margin:0 4px 10px}
 .card{
   background:var(--panel); border-radius:14px; padding:14px 16px; margin-bottom:12px;
   box-shadow:0 3px 8px var(--shadow); border:1px solid rgba(255,255,255,.08);
@@ -137,6 +152,7 @@ nav button.on{color:var(--accent)}
 <nav id="nav">
   <button data-v="home" class="on"><span class="ic">📚</span>강의</button>
   <button data-v="flash"><span class="ic">🎴</span>플래시카드</button>
+  <button data-v="search"><span class="ic">🔍</span>검색</button>
   <button data-v="quiz"><span class="ic">🎧</span>듣기 퀴즈</button>
   <button data-v="fav"><span class="ic">⭐</span>즐겨찾기</button>
 </nav>
@@ -177,6 +193,7 @@ document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>nav(b.dataset.v
 
 function render(){
   if(view==="home") curLesson?renderLesson():renderHome();
+  else if(view==="search") renderSearch();
   else if(view==="flash") renderFlashSetup();
   else if(view==="quiz") renderQuizSetup();
   else if(view==="fav") renderFav();
@@ -224,6 +241,60 @@ function renderLesson(){
 }
 function toggleFav(k,el){favs[k]=!favs[k]; if(!favs[k])delete favs[k];
   store.set("favs",favs); el.classList.toggle("on");}
+
+/* ---------- 검색 ---------- */
+let searchQ="";
+function renderSearch(){
+  main.innerHTML=`<div class="search-bar">
+    <span>🔍</span>
+    <input id="sIn" type="search" placeholder="예: 커튼, 쁘람, 냉장고, 직진…"
+      value="${searchQ.replace(/"/g,'&quot;')}" autocomplete="off">
+    <button class="clr" onclick="searchQ='';renderSearch()">✕</button>
+  </div><div id="sRes"></div>`;
+  const inp=$("#sIn");
+  inp.oninput=()=>{searchQ=inp.value; searchRun();};
+  inp.onkeydown=e=>{if(e.key==="Enter")inp.blur();};
+  searchRun();
+  if(!searchQ) inp.focus();
+}
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;")}
+function hl(text,q){
+  const t=esc(text);
+  if(!q) return t;
+  const i=t.toLowerCase().indexOf(q.toLowerCase());
+  if(i<0) return t;
+  return t.slice(0,i)+'<span class="hit">'+t.slice(i,i+q.length)+'</span>'+t.slice(i+q.length);
+}
+function searchRun(){
+  const box=$("#sRes"); if(!box)return;
+  const q=searchQ.trim();
+  if(!q){box.innerHTML=`<div class="empty">한국어·발음·단어 풀이 어디든 검색돼요.<br><br>"커튼" → 커튼 관련 문장 전부<br>"쁘람" → 발음에 쁘람이 들어간 항목 전부</div>`;return;}
+  const ql=q.toLowerCase();
+  const hits=[];
+  LESSONS.forEach(l=>l.items.forEach((it,i)=>{
+    const fields=[it.ko||"", it.km||"", it.gloss||"", it.answer||"", l.title];
+    if(fields.some(f=>String(f).toLowerCase().includes(ql)))
+      hits.push({l,it,i});
+  }));
+  if(!hits.length){box.innerHTML=`<div class="empty">"${esc(q)}" 검색 결과가 없어요.</div>`;return;}
+  let h=`<div class="res-count">${hits.length}개 항목</div>`;
+  hits.forEach(({l,it,i})=>{
+    const fk=l.id+"_"+i;
+    h+=`<div class="card word">
+      <button class="star ${favs[fk]?'on':''}" onclick="toggleFav('${fk}',this)">★</button>
+      <div class="src-tag">${l.id}강 · ${esc(l.title)}</div>
+      ${l.quiz
+        ? `<div class="ko">정답: ${hl(it.answer,q)}</div><div class="km">${hl(it.km,q)}</div>
+           ${it.gloss?`<div class="gl">${hl(it.gloss,q)}</div>`:''}`
+        : `<div class="ko">${hl(it.ko,q)}</div><div class="km">${hl(it.km,q)}</div>
+           ${it.gloss?`<div class="gl">${hl(it.gloss,q)}</div>`:''}`}
+      <div class="btns">
+        <button class="pbtn play" onclick="play('audio/${l.id}_${i}_km.mp3')">▶ 캄보디아어</button>
+        ${(!l.quiz&&!it.noKo)?`<button class="pbtn" onclick="play('audio/${l.id}_${i}_ko.mp3')">▶ 한국어</button>`:''}
+      </div></div>`;
+  });
+  box.innerHTML=h;
+}
 
 /* ---------- 플래시카드 ---------- */
 let fc={deck:[],i:0,phase:0,timer:null,auto:true};
